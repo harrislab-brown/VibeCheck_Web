@@ -3,7 +3,6 @@ import React from 'react';
 import '../styles/Layout.css';
 import Logo from './Logo'
 import SerialConnect from './SerialConnect';
-import SystemStatus from './SystemStatus';
 import SettingsAccordion from './SettingsAccordion';
 import FileContainer from './FileContainer';
 import ChartContainer from './ChartContainer';
@@ -15,6 +14,7 @@ import Wavegen from './WavegenComponent';
 import StrobeComponent from './StrobeComponent';
 import Sensors from "./SensorsComponent";
 import FFTSettingsComponent from './FFTSettingsComponent';
+import ConfigManagerComponent from './ConfigManagerComponent';
 import { useAutoSettings } from '../hooks/useAutoSettings';
 
 const Layout: React.FC = () => {
@@ -37,7 +37,7 @@ const Layout: React.FC = () => {
     const handleSelectionChange2 = (keys: "all" | Set<React.Key>) => {
         if (keys === "all") {
             // Handle "all" case if needed
-            setSelectedKeys2(["connect", "save", "plot", "status", "sensors", "wavegen", "strobe", "serial", "fft"]);
+            setSelectedKeys2(["config", "connect", "save", "plot", "status", "sensors", "wavegen", "strobe", "serial", "fft"]);
         } else {
             setSelectedKeys2(Array.from(keys) as string[]);
         }
@@ -82,14 +82,14 @@ const Layout: React.FC = () => {
                                         <AccordionItem key="connect" aria-label="Connect" title="Serial Connection">
                                             <SerialConnect/>
                                         </AccordionItem>
+                                        <AccordionItem key="config" aria-label="Config" title="Configuration">
+                                            <ConfigManagerComponent />
+                                        </AccordionItem>
                                         <AccordionItem key="save" aria-label="Save" title="File management">
                                             <FileContainer />
                                         </AccordionItem>
                                         <AccordionItem key="plot" aria-label="Plot" title="Plot Settings">
                                             <PlotControlsComponent />
-                                        </AccordionItem>
-                                        <AccordionItem key="status" aria-label="Status" title="System Status">
-                                            <SystemStatus />
                                         </AccordionItem>
                                         <AccordionItem key="sensors" aria-label="Sensors" title="Sensors">
                                             <Sensors />
@@ -102,11 +102,11 @@ const Layout: React.FC = () => {
                                                 <StrobeComponent/>
                                             </div>
                                         </AccordionItem>
+                                        <AccordionItem key="fft" aria-label="FFT" title="FFT Analysis">
+                                            <FFTSettingsComponent />
+                                        </AccordionItem>
                                         <AccordionItem key="serial" aria-label="Serial" title="Serial Input">
                                             <SerialInput />
-                                        </AccordionItem>
-                                        <AccordionItem key="fft" aria-label="FFT" title="(Experimental) FFT Analysis">
-                                            <FFTSettingsComponent />
                                         </AccordionItem>
   
                                     </Accordion>

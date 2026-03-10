@@ -9,6 +9,7 @@ import PlotControlsComponent from './PlotControlsComponent';
 import SerialConnect from './SerialConnect';
 import FileContainer from './FileContainer';
 import Sensors from "./SensorsComponent"
+import ConfigManagerComponent from './ConfigManagerComponent';
 
 const SettingsAccordion: React.FC = () => {
   return (
@@ -19,7 +20,10 @@ const SettingsAccordion: React.FC = () => {
       <Accordion 
         selectionMode="multiple" defaultExpandedKeys={["connect"]}
         >
-           <AccordionItem key="connect" aria-label="Connect" title={"Serial Connection"}>
+           <AccordionItem key="config" aria-label="Config" title={"Configuration"}>
+          <ConfigManagerComponent />
+        </AccordionItem>
+        <AccordionItem key="connect" aria-label="Connect" title={"Serial Connection"}>
           <SerialConnect/>
         </AccordionItem>
         <AccordionItem key="save" aria-label="Save" title={"File management"}>
