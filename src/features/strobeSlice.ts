@@ -43,10 +43,13 @@ export const strobeSlice = createSlice({
         },
         setPhase: (state, action: PayloadAction<number>) => {
             state.phase = action.payload;
-        }
+        },
+        loadConfig: (_state, action: PayloadAction<StrobeState>) => {
+            return action.payload;
+        },
     }
 });
 
-export const { toggleStrobe, toggleStrobeType, setDetune, setStrobeFrequency, setExposure, setPhase } = strobeSlice.actions;
+export const { toggleStrobe, toggleStrobeType, setDetune, setStrobeFrequency, setExposure, setPhase, loadConfig: loadStrobeConfig } = strobeSlice.actions;
 
 export default strobeSlice.reducer;

@@ -124,12 +124,16 @@ const fftSlice = createSlice({
     setPeakMaxCount: (state, action: PayloadAction<number>) => {
       state.peakMaxCount = action.payload;
     },
+    loadConfig: (state, action: PayloadAction<Partial<FFTSettings>>) => {
+      return { ...state, ...action.payload };
+    },
   },
 });
 
 export const {
   setEnabled,
   setWindowSize,
+  loadConfig: loadFFTConfig,
   setTargetTimeWindow,
   setAdaptiveWindow,
   updateWindowSizeFromSampleRate,

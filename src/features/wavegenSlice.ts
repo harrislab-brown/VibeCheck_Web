@@ -38,10 +38,13 @@ export const wavegenSlice = createSlice({
             if(validWaveforms.includes(waveform)){
                 state.waveform = waveform;
             }
-        }
+        },
+        loadConfig: (_state, action: PayloadAction<WavegenState>) => {
+            return action.payload;
+        },
     }
 });
 
-export const { toggleWavegen, setFrequency, setAmplitude, setWaveform } = wavegenSlice.actions;
+export const { toggleWavegen, setFrequency, setAmplitude, setWaveform, loadConfig: loadWavegenConfig } = wavegenSlice.actions;
 
 export default wavegenSlice.reducer;

@@ -253,8 +253,15 @@ const dataSlice = createSlice({
       console.log(action.payload)
 
       state.frequency[action.payload[0]] = action.payload[1];
-    }
+    },
 
+    loadConfig: (state, action: PayloadAction<{ Filtering: boolean; cutoff: number; order: number; Decimating: boolean; SamplingFactor: number }>) => {
+      state.Filtering = action.payload.Filtering;
+      state.cutoff = action.payload.cutoff;
+      state.order = action.payload.order;
+      state.Decimating = action.payload.Decimating;
+      state.SamplingFactor = action.payload.SamplingFactor;
+    },
 
   }
 });
@@ -269,7 +276,8 @@ export const {
   setOrder,
   toggleDecimating,
   setSecondCutoff,
-  setFilterFrequency
+  setFilterFrequency,
+  loadConfig: loadDataConfig
 
 
 } = dataSlice.actions;

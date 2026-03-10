@@ -33,9 +33,12 @@ const plotSlice = createSlice({
     },
     togglePause: (state) => {
       state.isPaused = !state.isPaused;
-    }
+    },
+    loadConfig: (state, action: PayloadAction<Partial<PlotSettings>>) => {
+      return { ...state, ...action.payload };
+    },
   },
 });
 
-export const { updatePlotSettings, togglePause } = plotSlice.actions;
+export const { updatePlotSettings, togglePause, loadConfig: loadPlotConfig } = plotSlice.actions;
 export default plotSlice.reducer;

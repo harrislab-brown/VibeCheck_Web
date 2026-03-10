@@ -35,9 +35,12 @@ export const sensorSlice = createSlice({
       const { accelNumber, rate } = action.payload;
       state[accelNumber].sampleRate = rate;
     },
+    loadConfig: (_state, action: PayloadAction<SensorStateMap>) => {
+      return action.payload;
+    },
   },
 });
 
-export const { toggleSensor, setAccelerationRange, setSampleRate } = sensorSlice.actions;
+export const { toggleSensor, setAccelerationRange, setSampleRate, loadConfig: loadSensorConfig } = sensorSlice.actions;
 
 export default sensorSlice.reducer;
