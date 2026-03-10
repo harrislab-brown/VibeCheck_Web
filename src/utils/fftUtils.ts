@@ -72,16 +72,13 @@ function calculateSampleRate(timestamps: number[]): number {
   if (timestamps.length < 2) return 1000; // Default fallback
 
   const intervals = [];
-  for (let i = 1; i < Math.min(timestamps.length, 100); i++) {
+  for (let i = 1; i < timestamps.length; i++) {
     intervals.push(timestamps[i] - timestamps[i - 1]);
   }
 
   // Convert from microseconds to Hz
   const avgInterval = intervals.reduce((a, b) => a + b, 0) / intervals.length;
-  const sampleRate = 1000000 / avgInterval; // Convert microseconds to Hz
-
-  console.log(`FFT Debug: Avg interval: ${avgInterval} µs, Sample rate: ${sampleRate} Hz`);
-  return sampleRate;
+  return 1000000 / avgInterval; // Convert microseconds to Hz
 }
 
 // Main FFT processing function
@@ -93,43 +90,27 @@ export function computeFFT(
   _overlap: number = 50 // TODO: Implement overlap functionality
 ): FFTResult | null {
   if (dataPoints.length < windowSize) {
-    console.log(`FFT Debug: Not enough data points. Have: ${dataPoints.length}, Need: ${windowSize}`);
     return null;
   }
 
-  // Extract the specified axis data
-  const axisData = dataPoints.map(point => point[axis]);
-  const timestamps = dataPoints.map(point => point.timestamp);
+  // Slice to only the most recent windowSize points before any processing
+  const recentPoints = dataPoints.slice(-windowSize);
+  const axisData = recentPoints.map(point => point[axis]);
+  const timestamps = recentPoints.map(point => point.timestamp);
 
-  console.log(`FFT Debug: Processing ${axis} axis, ${axisData.length} data points`);
-  console.log(`FFT Debug: Sample data range: ${Math.min(...axisData).toFixed(3)} to ${Math.max(...axisData).toFixed(3)}`);
-
-  // Calculate sample rate
+  // Calculate sample rate from the windowed timestamps
   const sampleRate = calculateSampleRate(timestamps);
 
-  // Apply windowing to the most recent data
-  const startIndex = Math.max(0, axisData.length - windowSize);
-  const windowedData = applyWindow(
-    axisData.slice(startIndex, startIndex + windowSize),
-    windowFunction
-  );
+  // Apply windowing
+  const windowedData = applyWindow(axisData, windowFunction);
 
-  // Ensure we have exactly windowSize samples
   if (windowedData.length !== windowSize) {
-    console.log(`FFT Debug: Window size mismatch. Expected: ${windowSize}, Got: ${windowedData.length}`);
     return null;
   }
 
   try {
-    // Compute FFT
     const fftResult = fft(windowedData);
-
-    // Process result
-    const result = processFFTResult(fftResult, sampleRate);
-    console.log(`FFT Debug: Frequency range: ${result.frequencies[0].toFixed(2)} to ${result.frequencies[result.frequencies.length-1].toFixed(2)} Hz`);
-    console.log(`FFT Debug: Max magnitude: ${Math.max(...result.magnitudes).toFixed(3)}`);
-
-    return result;
+    return processFFTResult(fftResult, sampleRate);
   } catch (error) {
     console.error('FFT computation error:', error);
     return null;

@@ -10,8 +10,8 @@ import {
   Card,
   CardBody,
   Divider,
-  CheckboxGroup,
-  Checkbox
+  RadioGroup,
+  Radio
 } from "@nextui-org/react";
 import {
   setEnabled,
@@ -276,19 +276,19 @@ const FFTSettingsComponent: React.FC = () => {
           <Card>
             <CardBody>
               <h4 className="text-sm font-semibold mb-3">Sensor Selection</h4>
-              <CheckboxGroup
-                value={fftSettings.selectedSensors.map(String)}
-                onValueChange={(values) => {
-                  dispatch(setSelectedSensors(values.map(Number)));
+              <RadioGroup
+                value={String(fftSettings.selectedSensors[0] ?? 0)}
+                onValueChange={(value) => {
+                  dispatch(setSelectedSensors([Number(value)]));
                 }}
                 orientation="horizontal"
               >
                 {sensorOptions.map((option) => (
-                  <Checkbox key={option.value} value={option.value}>
+                  <Radio key={option.value} value={option.value}>
                     {option.label}
-                  </Checkbox>
+                  </Radio>
                 ))}
-              </CheckboxGroup>
+              </RadioGroup>
             </CardBody>
           </Card>
 
