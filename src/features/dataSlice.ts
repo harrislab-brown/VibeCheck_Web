@@ -80,7 +80,7 @@ export interface DataState {
 
 const initialState: DataState = {
   data: [],
-  dataRetentionLimit: 5000, // Increased for higher sample rates and FFT requirements 
+  dataRetentionLimit: 10000, // Must be larger than max FFT window size (8192) plus buffer
   // datapoints on the screen at the same time
   error: null,
   Filtering: false,

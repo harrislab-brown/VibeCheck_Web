@@ -38,7 +38,12 @@ interface FFTData {
     magnitudes: number[];
     previousMagnitudes: number[] | null;
     peaks: Peak[];
+    datasetLabel: string;
   };
+}
+
+interface TaggedPeak extends Peak {
+  datasetLabel: string;
 }
 
 const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
@@ -50,9 +55,10 @@ const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
     datasets: []
   });
 
-  const [fftData, setFFTData] = useState<FFTData>({});
-  const [lastSampleRate, setLastSampleRate] = useState<number | null>(null);
-  const [allPeaks, setAllPeaks] = useState<Peak[]>([]);
+  const fftDataRef = useRef<FFTData>({});
+  const lastSampleRateRef = useRef<number | null>(null);
+  const [visibilityVersion, setVisibilityVersion] = useState(0);
+  const [allPeaks, setAllPeaks] = useState<TaggedPeak[]>([]);
   const chartRef = useRef<ChartJS<"line"> | null>(null);
   const dispatch = useAppDispatch();
 
@@ -60,17 +66,21 @@ const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
   const allData = useAppSelector((state: RootState) => state.data.data);
   const isPaused = useAppSelector((state: RootState) => state.plot.isPaused);
 
+  // Keep refs to latest values so the interval callback never needs to be re-registered
+  // just because data arrived — avoiding the feedback loop at high sample rates
+  const allDataRef = useRef(allData);
+  const fftSettingsRef = useRef(fftSettings);
+  useEffect(() => { allDataRef.current = allData; }, [allData]);
+  useEffect(() => { fftSettingsRef.current = fftSettings; }, [fftSettings]);
+
   // Initialize window size on first load if adaptive mode and data is available
   useEffect(() => {
     if (fftSettings.enabled && fftSettings.adaptiveWindow && isNaN(fftSettings.windowSize) && allData.length > 0) {
-      console.log('FFT Debug: Initializing adaptive window size...');
-      // Find a sensor with data to estimate sample rate
       const sensorWithData = allData.find(d => d.dataPoints.length >= 2);
       if (sensorWithData) {
         const timeDiff = sensorWithData.dataPoints[sensorWithData.dataPoints.length - 1].timestamp -
                         sensorWithData.dataPoints[sensorWithData.dataPoints.length - 2].timestamp;
         const estimatedSampleRate = 1000000 / timeDiff;
-        console.log(`FFT Debug: Initial sample rate estimate: ${estimatedSampleRate.toFixed(1)} Hz`);
         dispatch(updateWindowSizeFromSampleRate(estimatedSampleRate));
       }
     }
@@ -89,44 +99,52 @@ const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
     'dotted'    // Sensor 2
   ];
 
+  const fftEnabled = fftSettings.enabled;
+
   useEffect(() => {
-    if (!fftSettings.enabled || isPaused) {
+    if (!fftEnabled || isPaused) {
       setChartData({ labels: [], datasets: [] });
-      setFFTData({}); // Clear FFT data when disabled
+      fftDataRef.current = {}; // Clear FFT data when disabled
       return;
     }
 
     const updateFFT = () => {
+      // Always read from refs so this callback doesn't need to be re-registered on every data update
+      const currentSettings = fftSettingsRef.current;
+      const currentData = allDataRef.current;
+
       try {
         const datasets: any[] = [];
         const newFFTData: FFTData = {};
+        let dispatchedThisCycle = false;
 
-        console.log('FFT Update: Starting FFT computation...');
-        console.log('FFT Settings:', fftSettings);
-        console.log('All Data:', allData.map(d => ({ channel: d.channel, points: d.dataPoints.length })));
-
-      fftSettings.selectedSensors.forEach((sensorNum) => {
+      currentSettings.selectedSensors.forEach((sensorNum) => {
         const channelNum = sensorNum * 2; // Convert sensor number to channel number
-        const sensorData = allData.find((d) => d.channel === channelNum);
+        const sensorData = currentData.find((d) => d.channel === channelNum);
 
         // Safety check for window size
-        const safeWindowSize = isNaN(fftSettings.windowSize) || fftSettings.windowSize <= 0 ? 512 : fftSettings.windowSize;
+        const safeWindowSize = isNaN(currentSettings.windowSize) || currentSettings.windowSize <= 0 ? 512 : currentSettings.windowSize;
 
-        console.log(`FFT Debug: Sensor ${sensorNum}, Channel ${channelNum}`);
-        console.log(`FFT Debug: SensorData found:`, !!sensorData);
-        if (sensorData) {
-          console.log(`FFT Debug: Data points: ${sensorData.dataPoints.length}, Window size needed: ${safeWindowSize}`);
-          if (sensorData.dataPoints.length >= 2) {
-            const timeDiff = sensorData.dataPoints[sensorData.dataPoints.length - 1].timestamp - sensorData.dataPoints[sensorData.dataPoints.length - 2].timestamp;
-            const estimatedSampleRate = 1000000 / timeDiff; // Convert from microseconds
-            console.log(`FFT Debug: Estimated sample rate: ${estimatedSampleRate.toFixed(1)} Hz, Time window: ${(safeWindowSize / estimatedSampleRate).toFixed(3)} seconds`);
+        // Estimate sample rate from any available data and dispatch adaptive updates.
+        // This must happen regardless of whether there's enough data for FFT, so that
+        // the window size can be corrected even when recovering from a high sample rate.
+        if (!dispatchedThisCycle && sensorData && sensorData.dataPoints.length >= 2) {
+          const pts = sensorData.dataPoints;
+          const timeDiff = pts[pts.length - 1].timestamp - pts[pts.length - 2].timestamp;
+          if (timeDiff > 0) {
+            const estimatedRate = 1000000 / timeDiff;
+            if (currentSettings.adaptiveWindow) {
+              dispatch(updateWindowSizeFromSampleRate(estimatedRate));
+            }
+            if (currentSettings.autoFrequencyRange) {
+              dispatch(updateMaxFrequencyFromSampleRate(estimatedRate));
+            }
+            lastSampleRateRef.current = estimatedRate;
           }
+          dispatchedThisCycle = true;
         }
 
-        // Calculate minimum required data points (window size + small buffer)
-        const minRequiredData = Math.max(safeWindowSize, Math.round(safeWindowSize * 1.1));
-
-        if (sensorData && sensorData.dataPoints.length >= minRequiredData) {
+        if (sensorData && sensorData.dataPoints.length >= safeWindowSize) {
           const axes = ['x', 'y', 'z']; // Always show all axes
 
           axes.forEach((axis) => {
@@ -138,37 +156,17 @@ const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
               sensorData.dataPoints,
               axisKey,
               safeWindowSize,
-              fftSettings.windowFunction || 'hanning', // Fallback to hanning if undefined
-              fftSettings.overlap
+              currentSettings.windowFunction || 'hanning', // Fallback to hanning if undefined
+              currentSettings.overlap
             );
 
             if (fftResult) {
-              // Check for sample rate changes and reset if needed
-              if (lastSampleRate !== null && Math.abs(fftResult.sampleRate - lastSampleRate) > 10) {
-                console.log(`FFT Debug: Sample rate changed from ${lastSampleRate} to ${fftResult.sampleRate} Hz, resetting FFT data`);
-                setFFTData({}); // Clear previous FFT data
-              }
-              setLastSampleRate(fftResult.sampleRate);
-
-              // Update window size based on sample rate (if adaptive)
-              if (fftSettings.adaptiveWindow) {
-                dispatch(updateWindowSizeFromSampleRate(fftResult.sampleRate));
-                console.log(`FFT Debug: Adaptive window size updated for ${fftResult.sampleRate} Hz sample rate`);
-              }
-
-              // Update max frequency based on sample rate (only once per update)
-              if (fftSettings.autoFrequencyRange) {
-                const nyquistFreq = Math.floor(fftResult.sampleRate / 2);
-                console.log(`FFT Debug: Updating max frequency to ${nyquistFreq} Hz from sample rate ${fftResult.sampleRate} Hz`);
-                dispatch(updateMaxFrequencyFromSampleRate(fftResult.sampleRate));
-              }
-
               // Apply frequency range filtering
               let { frequencies, magnitudes } = fftResult;
 
-              if (!fftSettings.autoFrequencyRange) {
+              if (!currentSettings.autoFrequencyRange) {
                 const filteredIndices = frequencies
-                  .map((freq, index) => freq >= fftSettings.minFrequency && freq <= fftSettings.maxFrequency ? index : -1)
+                  .map((freq, index) => freq >= currentSettings.minFrequency && freq <= currentSettings.maxFrequency ? index : -1)
                   .filter(index => index !== -1);
 
                 frequencies = filteredIndices.map(i => frequencies[i]);
@@ -176,36 +174,38 @@ const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
               }
 
               // Apply averaging
-              const previousMagnitudes = fftData[sensorAxisKey]?.previousMagnitudes || null;
+              const previousMagnitudes = fftDataRef.current[sensorAxisKey]?.previousMagnitudes || null;
               const averagedMagnitudes = applyAveraging(
                 magnitudes,
                 previousMagnitudes,
-                fftSettings.averaging,
-                fftSettings.averagingFactor
+                currentSettings.averaging,
+                currentSettings.averagingFactor
               );
 
               // Apply scale conversion
-              const displayMagnitudes = fftSettings.scaleType === 'logarithmic'
+              const displayMagnitudes = currentSettings.scaleType === 'logarithmic'
                 ? convertToLogScale(averagedMagnitudes)
                 : averagedMagnitudes;
 
               // Detect peaks if enabled
-              const peaks = fftSettings.peakDetection
+              const peaks = currentSettings.peakDetection
                 ? findPeaks(
                     frequencies,
                     displayMagnitudes, // Use display magnitudes for peak detection
-                    fftSettings.peakThreshold,
-                    fftSettings.peakMinDistance,
-                    fftSettings.peakMaxCount
+                    currentSettings.peakThreshold,
+                    currentSettings.peakMinDistance,
+                    currentSettings.peakMaxCount
                   )
                 : [];
 
               // Store for next iteration
+              const datasetLabel = `Sensor ${sensorNum} ${axis.toUpperCase()}`;
               newFFTData[sensorAxisKey] = {
                 frequencies,
                 magnitudes: averagedMagnitudes,
                 previousMagnitudes: averagedMagnitudes,
-                peaks
+                peaks,
+                datasetLabel
               };
 
               // Create dataset for chart
@@ -213,7 +213,7 @@ const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
               const lineStyle = sensorLineStyles[sensorNum] || sensorLineStyles[0];
 
               datasets.push({
-                label: `Sensor ${sensorNum} ${axis.toUpperCase()}`,
+                label: datasetLabel,
                 data: frequencies.map((freq, index) => ({
                   x: freq,
                   y: displayMagnitudes[index]
@@ -228,57 +228,36 @@ const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
               });
             }
           });
-        } else if (sensorData) {
-          console.log(`FFT Debug: Insufficient data for Sensor ${sensorNum}. Have: ${sensorData.dataPoints.length}, Need: ${minRequiredData}`);
-          if (sensorData.dataPoints.length >= 2) {
-            const timeDiff = sensorData.dataPoints[sensorData.dataPoints.length - 1].timestamp - sensorData.dataPoints[sensorData.dataPoints.length - 2].timestamp;
-            const estimatedSampleRate = 1000000 / timeDiff;
-            const timeToWait = (minRequiredData - sensorData.dataPoints.length) / estimatedSampleRate;
-            console.log(`FFT Debug: Estimated ${timeToWait.toFixed(1)} seconds until sufficient data available`);
-          }
         }
       });
 
-      console.log('FFT Update: Final datasets count:', datasets.length);
-      if (datasets.length > 0) {
-        console.log('FFT Update: First dataset sample:', {
-          label: datasets[0].label,
-          dataLength: datasets[0].data.length,
-          firstPoint: datasets[0].data[0],
-          lastPoint: datasets[0].data[datasets[0].data.length - 1]
-        });
-      }
-
-        // Collect all peaks for annotations
-        const collectedPeaks: Peak[] = [];
+        // Collect all peaks for annotations, tagged with their dataset label
+        const collectedPeaks: TaggedPeak[] = [];
         Object.values(newFFTData).forEach(data => {
-          collectedPeaks.push(...data.peaks);
+          data.peaks.forEach(peak => collectedPeaks.push({ ...peak, datasetLabel: data.datasetLabel }));
         });
         setAllPeaks(collectedPeaks);
 
+        fftDataRef.current = newFFTData;
         const newChartData: ChartData<'line'> = { datasets };
         setChartData(newChartData);
-        setFFTData(newFFTData);
       } catch (error) {
         console.error('FFT Update Error:', error);
         // Reset on error to prevent getting stuck
+        fftDataRef.current = {};
         setChartData({ labels: [], datasets: [] });
-        setFFTData({});
       }
     };
 
     const intervalId = setInterval(updateFFT, updateInterval);
     return () => clearInterval(intervalId);
-  }, [
-    fftSettings,
-    allData,
-    updateInterval,
-    isPaused,
-    fftData
-  ]);
+  // Only re-register the interval when these stable values change.
+  // allData and fftSettings are read via refs inside updateFFT to avoid
+  // restarting the interval on every incoming data packet.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fftEnabled, isPaused, updateInterval, dispatch]);
 
   const options: ChartOptions<'line'> = useMemo(() => {
-    console.log(`FFT Chart Options: Min freq: ${fftSettings.minFrequency}, Max freq: ${fftSettings.maxFrequency}`);
     return {
     responsive: true,
     maintainAspectRatio: false,
@@ -335,11 +314,30 @@ const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
         labels: {
           color: 'white',
           usePointStyle: false
+        },
+        onClick: (e, legendItem, legend) => {
+          // Default Chart.js toggle behaviour
+          const index = legendItem.datasetIndex!;
+          const chart = legend.chart;
+          if (chart.isDatasetVisible(index)) {
+            chart.hide(index);
+          } else {
+            chart.show(index);
+          }
+          // Bump version so annotations recompute based on new visibility
+          setVisibilityVersion(v => v + 1);
         }
       },
       annotation: {
         annotations: fftSettings.peakDetection
-          ? allPeaks.reduce((acc, peak, index) => {
+          ? allPeaks
+              .filter(peak => {
+                const chart = chartRef.current;
+                if (!chart) return true;
+                const dsIndex = chart.data.datasets.findIndex(d => d.label === peak.datasetLabel);
+                return dsIndex === -1 || chart.isDatasetVisible(dsIndex);
+              })
+              .reduce((acc, peak, index) => {
               // Add vertical line for peak
               acc[`peakLine${index}`] = {
                 type: 'line',
@@ -354,6 +352,7 @@ const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
                 type: 'label',
                 xValue: peak.frequency,
                 yValue: peak.magnitude,
+                xAdjust: 35,
                 backgroundColor: 'rgba(0, 0, 0, 0.8)',
                 borderColor: 'rgba(255, 255, 0, 1)',
                 borderWidth: 1,
@@ -378,7 +377,7 @@ const FFTPlotComponent: React.FC<FFTPlotComponentProps> = ({
       }
     }
   };
-  }, [fftSettings.scaleType, fftSettings.autoFrequencyRange, fftSettings.minFrequency, fftSettings.maxFrequency, fftSettings.peakDetection, allPeaks, title]);
+  }, [fftSettings.scaleType, fftSettings.autoFrequencyRange, fftSettings.minFrequency, fftSettings.maxFrequency, fftSettings.peakDetection, allPeaks, visibilityVersion, title]);
 
   // Resize observer for responsive charts
   useEffect(() => {
